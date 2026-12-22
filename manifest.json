@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy-russian-orders",
+  "name": "omarchy-russian-orders",
+  "version": "0.2.0",
+  "author": "syn7xx",
+  "license": "MIT",
+  "description": "Tracks active Ozon, Wildberries and Avito orders in the bar using a dedicated local Chrome profile. Reads order statuses from the signed-in browser session; no credentials leave the profile.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Orders",
+    "description": "Active Ozon, Wildberries and Avito orders, with status and pickup-ready alerts.",
+    "category": "Tools",
+    "aliases": [
+      "ozon",
+      "wildberries",
+      "wb",
+      "avito",
+      "orders",
+      "заказы",
+      "авито"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "refreshIntervalMin": 30,
+      "markets": [
+        "ozon",
+        "wildberries",
+        "avito"
+      ]
+    },
+    "schema": [
+      {
+        "key": "markets",
+        "type": "multiselect",
+        "label": "Marketplaces to track",
+        "description": "Choose which marketplaces are polled and which pages open for sign-in. Leave empty to track all.",
+        "noSelectionText": "All marketplaces",
+        "placeholderText": "Search marketplaces...",
+        "emptyText": "No marketplaces",
+        "options": [
+          {
+            "value": "ozon",
+            "label": "Ozon",
+            "description": "Active Ozon orders and pickup status"
+          },
+          {
+            "value": "wildberries",
+            "label": "Wildberries (WB)",
+            "description": "Active Wildberries orders and pickup status"
+          },
+          {
+            "value": "avito",
+            "label": "Avito",
+            "description": "Active Avito Delivery orders and pickup status"
+          }
+        ]
+      },
+      {
+        "key": "refreshIntervalMin",
+        "type": "integer",
+        "label": "Refresh interval (minutes, 0 turns automatic refresh off)",
+        "min": 0,
+        "max": 1440,
+        "step": 5,
+        "defaultValue": 30,
+        "description": "How often the helper launches a short-lived headless Chrome to refresh active orders. 60 refreshes once an hour. Set to 0 to refresh only from the popup or right-click."
+      }
+    ]
+  }
+}
