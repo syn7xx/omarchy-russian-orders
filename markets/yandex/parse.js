@@ -2,6 +2,7 @@
 
 const { asArray, normalizeText, joinDetail } = require('../../lib/text');
 const { extractPrice, formatMoney } = require('../../lib/format');
+const { parseDeadlineAt } = require('../../lib/deadline');
 const {
   MARKET_ID,
   ORDER_URL_PREFIX,
@@ -142,7 +143,7 @@ function detailText(order, group, status, title, price) {
   return joinDetail(parts).slice(0, MAX_DETAIL_LENGTH);
 }
 
-function parseYandexOrder(order, group, index) {
+function parseYandexOrder(order, group, index, now = Date.now()) {
   if (!order || typeof order !== 'object') return null;
   const orderId = orderIdOf(order, group, index);
   if (!orderId) return null;
@@ -174,6 +175,7 @@ function parseYandexOrder(order, group, index) {
   const price = priceText(order, group, itemTexts);
   const detail = detailText(order, group, status, title, price);
   const ready = READY_RE.test(`${status} ${detail} ${combined}`);
+  const deadlineAt = parseDeadlineAt(`${detail} ${combined}`, now);
 
   return {
     market: MARKET_ID,
@@ -185,6 +187,7 @@ function parseYandexOrder(order, group, index) {
     url: `${ORDER_URL_PREFIX}${encodeURIComponent(orderId)}`,
     ready,
     orderNumber: orderId,
+    deadlineAt,
   };
 }
 
@@ -206,7 +209,7 @@ function unwrapYandexData(payload) {
   return current;
 }
 
-function parseYandexOrders(payload) {
+function parseYandexOrders(payload, now = Date.now()) {
   const data = unwrapYandexData(payload);
   const groups = Array.isArray(data)
     ? data
@@ -216,7 +219,7 @@ function parseYandexOrders(payload) {
     if (!group || typeof group !== 'object') continue;
     const groupOrders = asArray(group.orders);
     for (let index = 0; index < groupOrders.length; index++) {
-      const parsed = parseYandexOrder(groupOrders[index], group, index);
+      const parsed = parseYandexOrder(groupOrders[index], group, index, now);
       if (parsed) orders.push(parsed);
     }
   }

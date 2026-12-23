@@ -14,7 +14,8 @@ An Omarchy bar widget that tracks active **Ozon**, **Wildberries**, **Avito** an
 - Active Ozon, Wildberries, Avito and Yandex Market orders in one list.
 - Product name, price, status, pickup point or address and storage deadline.
 - Click an order to open its page on the marketplace website.
-- Notifications for new orders, status changes and expired sign-in.
+- Notifications for new orders, status changes, approaching storage deadlines and expired sign-in.
+- Pickup-ready orders are sorted to the top by urgency, with a remaining-time countdown on each card.
 - Pickup-ready orders are highlighted and turn the bar icon urgent.
 - Marketplace selection and refresh interval right inside the widget.
 - Russian and English interface.

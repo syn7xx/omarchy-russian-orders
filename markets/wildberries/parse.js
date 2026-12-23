@@ -57,7 +57,12 @@ function parseWildberriesOrder(order, statusMap, pointMap) {
 
   const deadlines = items.filter((item) => item.ready && item.expiryRaw > 0).map((item) => item.expiryRaw);
   const expected = items.filter((item) => !item.ready && item.expectedRaw > 0).map((item) => item.expectedRaw);
-  const deadline = deadlines.length ? formatUnixDay(Math.min(...deadlines)) : '';
+  const minDeadline = deadlines.length ? Math.min(...deadlines) : 0;
+  const deadline = minDeadline ? formatUnixDay(minDeadline) : '';
+  const deadlineDate = minDeadline ? new Date(minDeadline * 1000) : null;
+  const deadlineAt = deadlineDate && !Number.isNaN(deadlineDate.getTime())
+    ? deadlineDate.toISOString()
+    : '';
   const expectedDay = expected.length ? formatUnixDay(Math.min(...expected)) : '';
 
   const detailParts = [];
@@ -75,6 +80,7 @@ function parseWildberriesOrder(order, statusMap, pointMap) {
     url: ACTIVE_ORDERS_PAGE,
     ready: anyReady,
     orderNumber: String(order.id),
+    deadlineAt,
   };
 }
 

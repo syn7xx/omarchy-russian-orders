@@ -86,7 +86,7 @@ test('parseOzonOrders keeps active rows, reads product, pickup and deadline', ()
     },
   };
 
-  const orders = ozon.parse(pageData);
+  const orders = ozon.parse(pageData, Date.parse('2026-12-23T10:00:00.000Z'));
   assert.equal(orders.length, 2);
 
   assert.equal(orders[0].id, 'ozon-111111-0001');
@@ -99,6 +99,7 @@ test('parseOzonOrders keeps active rows, reads product, pickup and deadline', ()
   assert.match(orders[0].detail, /Пункт выдачи, Тверская 1/);
   assert.match(orders[0].detail, /Сегодня до 21:00/);
   assert.match(orders[0].detail, /Хранится до 25\.12/);
+  assert.equal(orders[0].deadlineAt, '2026-12-25T23:59:59.000Z');
 
   assert.equal(orders[1].title, 'Курьер');
   assert.equal(orders[1].status, 'В пути');
@@ -176,6 +177,7 @@ test('parseWildberriesOrders picks the ready item, address and storage deadline'
   assert.match(orders[0].detail, /2 шт\./);
   assert.match(orders[0].detail, /ПВЗ, ул\. Пример, 1/);
   assert.match(orders[0].detail, /до 25\.12/);
+  assert.equal(orders[0].deadlineAt, '2026-12-25T12:00:00.000Z');
 });
 
 test('parseWildberriesOrders shows expected delivery for an order in transit', () => {
@@ -228,6 +230,7 @@ test('parseAvitoOrders keeps active orders, marks pickup-ready and skips finishe
   assert.match(orders[0].detail, /ПВЗ, ул\. Тверская, 1/);
   assert.match(orders[0].detail, /СДЭК/);
   assert.match(orders[0].detail, /до 25\.12/);
+  assert.equal(orders[0].deadlineAt, '2026-12-25T12:00:00.000Z');
 
   assert.equal(orders[1].id, 'avito-70000000162810841');
   assert.equal(orders[1].title, 'Куртка зимняя +1');
@@ -469,7 +472,7 @@ test('parseYandexOrders keeps active orders, product, pickup and deadline', () =
     },
   };
 
-  const orders = yandex.parse(payload);
+  const orders = yandex.parse(payload, Date.parse('2026-12-23T10:00:00.000Z'));
   assert.equal(orders.length, 2);
   assert.equal(orders[0].market, 'yandex');
   assert.equal(orders[0].id, 'yandex-12345678');
@@ -481,12 +484,14 @@ test('parseYandexOrders keeps active orders, product, pickup and deadline', () =
   assert.equal(orders[0].url, 'https://market.yandex.ru/my/order/12345678');
   assert.match(orders[0].detail, /Пункт выдачи: Москва, ул\. Тверская, 1/);
   assert.match(orders[0].detail, /Заберите до 25 декабря/);
+  assert.equal(orders[0].deadlineAt, '2026-12-25T23:59:59.000Z');
 
   assert.equal(orders[1].id, 'yandex-12345679');
   assert.equal(orders[1].title, 'Книга');
   assert.equal(orders[1].status, 'В пути');
   assert.equal(orders[1].ready, false);
   assert.match(orders[1].detail, /Ожидается 28 декабря/);
+  assert.equal(orders[1].deadlineAt, '');
 });
 
 test('parseYandexOrders reads status from the group and order id from an action', () => {

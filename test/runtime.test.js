@@ -54,7 +54,7 @@ test('writeState uses mode 0600 and readState filters and caps per marketplace',
   const state = emptyState(['ozon', 'wildberries', 'avito']);
   state.updatedAt = '2026-12-22T10:00:00.000Z';
   state.orders = [
-    { market: 'ozon', id: 'ok', title: 'Good', status: 'In transit', detail: '', price: '', url: 'https://www.ozon.ru/order/1', ready: false },
+    { market: 'ozon', id: 'ok', title: 'Good', status: 'In transit', detail: '', price: '', url: 'https://www.ozon.ru/order/1', ready: false, deadlineAt: '2026-12-25T12:00:00.000Z' },
     { market: 'ozon', id: 'bad', title: 'Missing status' },
     { market: 'unknown', id: 'x', title: 'Unknown', status: 'Y' },
     ...Array.from({ length: MAX_ORDERS_PER_MARKET + 5 }, (_, index) => ({
@@ -81,6 +81,7 @@ test('writeState uses mode 0600 and readState filters and caps per marketplace',
   assert.equal(read.orders.some((order) => order.market === 'unknown'), false);
   assert.equal(read.providers.wildberries.truncated, true);
   assert.equal(read.providers.ozon.ok, false);
+  assert.equal(read.orders.find((order) => order.id === 'ok').deadlineAt, '2026-12-25T12:00:00.000Z');
 });
 
 test('acquireLock is exclusive and releases only its own lock', async () => {

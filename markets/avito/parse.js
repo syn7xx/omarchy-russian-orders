@@ -2,6 +2,7 @@
 
 const { asArray, joinDetail } = require('../../lib/text');
 const { formatDayMonth, formatRubles } = require('../../lib/format');
+const { parseDeadlineAt } = require('../../lib/deadline');
 const {
   MARKET_ID,
   SITE,
@@ -105,7 +106,7 @@ function formatPrice(order) {
   return text ? formatRubles(text) : '';
 }
 
-function parseAvitoOrder(order) {
+function parseAvitoOrder(order, now = Date.now()) {
   if (!order || typeof order !== 'object') return null;
   const orderId = String(order.orderId ?? order.id ?? order.number ?? '').trim();
   if (!orderId) return null;
@@ -132,7 +133,9 @@ function parseAvitoOrder(order) {
     ? textValue(order.provider.trackingNumber)
     : '';
   const address = textValue(firstPath(order, ADDRESS_PATHS));
-  const deadline = formatDeadline(firstPath(order, DEADLINE_PATHS));
+  const rawDeadline = firstPath(order, DEADLINE_PATHS);
+  const deadline = formatDeadline(rawDeadline);
+  const deadlineAt = parseDeadlineAt(rawDeadline, now);
 
   const detail = [];
   if (count > 1) detail.push(`${count} шт.`);
@@ -159,14 +162,15 @@ function parseAvitoOrder(order) {
     url,
     ready,
     orderNumber: orderId,
+    deadlineAt,
   };
 }
 
-function parseAvitoOrders(payload) {
+function parseAvitoOrders(payload, now = Date.now()) {
   const list = Array.isArray(payload)
     ? payload
     : payload && Array.isArray(payload.orders) ? payload.orders : [];
-  return list.map(parseAvitoOrder).filter(Boolean);
+  return list.map((order) => parseAvitoOrder(order, now)).filter(Boolean);
 }
 
 module.exports = { parseAvitoOrders };

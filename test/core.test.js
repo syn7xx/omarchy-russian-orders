@@ -11,6 +11,7 @@ const { MAX_ORDERS_PER_MARKET, capOrders } = require('../lib/state');
 const { pollMarket } = require('../lib/poller');
 const { pollDue } = require('../lib/schedule');
 const { buildNotifications, safeNotificationUrl } = require('../lib/notify');
+const { parseDeadlineAt } = require('../lib/deadline');
 const { Cdp } = require('../lib/browser');
 
 test('pollDue enforces the interval and waits on future timestamps', () => {
@@ -213,6 +214,72 @@ test('buildNotifications reports new orders, status changes and login transition
     'en',
   );
   assert.deepEqual(truncated, []);
+});
+
+test('parseDeadlineAt understands marketplace date formats and ignores non-deadlines', () => {
+  const now = Date.parse('2026-12-23T10:00:00.000Z');
+  assert.equal(parseDeadlineAt('Хранится до 25.12', now), '2026-12-25T23:59:59.000Z');
+  assert.equal(parseDeadlineAt('Заберите до 5 января', now), '2027-01-05T23:59:59.000Z');
+  assert.equal(parseDeadlineAt('2026-12-25', now), '2026-12-25T23:59:59.000Z');
+  assert.equal(parseDeadlineAt('2026-12-25T12:00:00.000Z', now), '2026-12-25T12:00:00.000Z');
+  const expiry = Date.UTC(2026, 11, 25, 12, 0, 0) / 1000;
+  assert.equal(parseDeadlineAt(expiry, now), '2026-12-25T12:00:00.000Z');
+  assert.equal(parseDeadlineAt('до 25.12', now), '2026-12-25T23:59:59.000Z');
+  assert.equal(parseDeadlineAt('Сегодня, 9:00 – 21:00', now), '');
+  assert.equal(parseDeadlineAt('Ожидается 28 декабря', now), '');
+  assert.equal(parseDeadlineAt('', now), '');
+});
+
+test('buildNotifications reminds once before a storage deadline', () => {
+  const deadlineAt = '2026-12-25T12:00:00.000Z';
+  const order = {
+    market: 'ozon',
+    id: 'o1',
+    title: 'Item',
+    status: 'Ready for pickup',
+    ready: true,
+    url: 'https://www.ozon.ru/order/1',
+    deadlineAt,
+  };
+  const providers = { ozon: { ok: true, needLogin: false } };
+  const state = { updatedAt: '2026-12-24T14:00:00.000Z', orders: [order], providers };
+  const now = Date.parse('2026-12-24T14:00:00.000Z');
+
+  const first = buildNotifications(
+    { updatedAt: '2026-12-24T11:00:00.000Z', orders: [order], providers },
+    state,
+    ['ozon'],
+    'en',
+    now,
+  );
+  assert.equal(first.length, 1);
+  assert.equal(first[0].kind, 'deadline');
+  assert.equal(first[0].orderId, 'o1');
+  assert.equal(first[0].urgency, 'normal');
+  assert.equal(first[0].url, 'https://www.ozon.ru/order/1');
+  assert.match(first[0].body, /25\.12/);
+
+  assert.deepEqual(
+    buildNotifications(
+      { updatedAt: '2026-12-24T13:00:00.000Z', orders: [order], providers },
+      state,
+      ['ozon'],
+      'en',
+      now,
+    ),
+    [],
+  );
+
+  const urgent = buildNotifications(
+    { updatedAt: '2026-12-25T09:00:00.000Z', orders: [order], providers },
+    { updatedAt: '2026-12-25T11:00:00.000Z', orders: [order], providers },
+    ['ozon'],
+    'en',
+    Date.parse('2026-12-25T11:00:00.000Z'),
+  );
+  assert.equal(urgent.length, 1);
+  assert.equal(urgent[0].kind, 'deadline');
+  assert.equal(urgent[0].urgency, 'critical');
 });
 
 test('Cdp.send cleans up pending state when the socket write throws', async () => {

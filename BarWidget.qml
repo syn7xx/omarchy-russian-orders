@@ -23,12 +23,15 @@ BarWidget {
   readonly property int maxIntervalMin: 1440
   readonly property int minutesPerHour: 60
   readonly property int millisecondsPerMinute: 60000
+  readonly property int millisecondsPerHour: 3600000
+  readonly property int millisecondsPerDay: 86400000
   readonly property var intervalPresets: [15, 30, 60, 120, 360, 0]
   readonly property int pollIntervalMs: 30000
   readonly property int maxOrdersPerMarket: 100
   readonly property int maxOrderIdLength: 120
   readonly property int maxOrderTextLength: 200
   readonly property int maxOrderPriceLength: 40
+  readonly property int maxDeadlineLength: 40
   readonly property int maxHttpErrorCodeLength: 40
   readonly property int maxGenericErrorLength: 60
 
@@ -119,12 +122,21 @@ BarWidget {
   }
   readonly property var orderList: {
     var source = snapshot && Array.isArray(snapshot.orders) ? snapshot.orders : []
-    var list = []
+    var ready = []
+    var rest = []
     for (var i = 0; i < source.length; i++) {
       var item = source[i]
-      if (item && root.marketEnabled(item.market)) list.push(item)
+      if (!item || !root.marketEnabled(item.market)) continue
+      if (item.ready) ready.push(item)
+      else rest.push(item)
     }
-    return list
+    ready.sort(function(a, b) {
+      var left = root.orderDeadlineMs(a)
+      var right = root.orderDeadlineMs(b)
+      if (left === right) return 0
+      return left < right ? -1 : 1
+    })
+    return ready.concat(rest)
   }
   readonly property var providerMap: snapshot && snapshot.providers && typeof snapshot.providers === "object" ? snapshot.providers : ({})
   readonly property var loginMarkets: {
@@ -294,6 +306,32 @@ BarWidget {
     return formatText(strings.t("updated", "Updated %1"), [locale.toString(date, format)])
   }
 
+  function orderDeadlineMs(order) {
+    if (!order || !order.deadlineAt) return Infinity
+    var value = Date.parse(String(order.deadlineAt))
+    return isFinite(value) ? value : Infinity
+  }
+
+  function orderDeadlineLabel(order) {
+    if (!order || !order.deadlineAt) return ""
+    var deadline = root.orderDeadlineMs(order)
+    if (!isFinite(deadline)) return ""
+    var diff = deadline - Date.now()
+    if (diff <= 0) return strings.t("deadlineExpired", "срок хранения истёк")
+    if (diff < root.millisecondsPerHour) return strings.t("deadlineSoon", "осталось меньше часа")
+    if (diff < root.millisecondsPerDay) {
+      var hours = Math.max(1, Math.round(diff / root.millisecondsPerHour))
+      return formatText(strings.t("deadlineHours", "осталось %1 ч"), [Commons.I18n.formatNumber(hours)])
+    }
+    var days = Math.ceil(diff / root.millisecondsPerDay)
+    return formatText(strings.t("deadlineDays", "осталось %1 дн."), [Commons.I18n.formatNumber(days)])
+  }
+
+  function orderDeadlineUrgent(order) {
+    var deadline = root.orderDeadlineMs(order)
+    return isFinite(deadline) && deadline - Date.now() <= root.millisecondsPerDay
+  }
+
   function sanitizeUrl(value, market) {
     var url = String(value || "")
     var prefix = root.marketUrlPrefixes[market]
@@ -326,7 +364,8 @@ BarWidget {
         detail: String(item.detail || "").slice(0, root.maxOrderTextLength),
         price: String(item.price || "").slice(0, root.maxOrderPriceLength),
         url: root.sanitizeUrl(item.url, item.market),
-        ready: item.ready === true
+        ready: item.ready === true,
+        deadlineAt: String(item.deadlineAt || "").slice(0, root.maxDeadlineLength)
       })
     }
     return clean
@@ -575,6 +614,8 @@ BarWidget {
               marketLabel: root.marketName(modelData.market)
               marketAccent: root.marketColor(modelData.market)
               readyLabel: strings.t("readyBadge")
+              deadlineLabel: root.orderDeadlineLabel(modelData)
+              deadlineUrgent: root.orderDeadlineUrgent(modelData)
               foreground: root.popupFg
               dim: root.popupDim
               fontFamily: root.fontFamily

@@ -10,6 +10,8 @@ Rectangle {
   property string marketLabel: ""
   property color marketAccent: Commons.Color.accent
   property string readyLabel: ""
+  property string deadlineLabel: ""
+  property bool deadlineUrgent: false
   property color foreground: Commons.Color.popups.text
   property color dim: foreground
   property string fontFamily: Style.font.family
@@ -131,6 +133,18 @@ Rectangle {
           font.family: root.fontFamily
           font.pixelSize: Style.font.bodySmall
           font.bold: true
+          elide: Text.ElideRight
+        }
+
+        Text {
+          visible: root.deadlineLabel !== ""
+          Layout.alignment: Qt.AlignVCenter
+          textFormat: Text.PlainText
+          text: root.deadlineLabel
+          color: root.deadlineUrgent ? Commons.Color.urgent : root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          font.bold: root.deadlineUrgent
           elide: Text.ElideRight
         }
 

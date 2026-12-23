@@ -2,6 +2,7 @@
 
 const { asArray, normalizeText, joinDetail } = require('../../lib/text');
 const { formatMoney } = require('../../lib/format');
+const { parseDeadlineAt } = require('../../lib/deadline');
 const {
   MARKET_ID,
   DETAILS_URL,
@@ -167,7 +168,7 @@ function productTitle(product) {
   return found;
 }
 
-function parseOzonRow(row, index) {
+function parseOzonRow(row, index, now = Date.now()) {
   if (!row || typeof row !== 'object') return null;
 
   const left = row.leftBlock || {};
@@ -224,13 +225,14 @@ function parseOzonRow(row, index) {
     url,
     ready: READY_RE.test(status),
     orderNumber,
+    deadlineAt: deadline ? parseDeadlineAt(deadline, now) : '',
   };
 }
 
-function parseOzonOrders(pageData) {
+function parseOzonOrders(pageData, now = Date.now()) {
   const state = findWidget(pageData, WIDGET_PREFIX);
   const rows = state && Array.isArray(state.ordersV2) ? state.ordersV2 : [];
-  return rows.map((row, index) => parseOzonRow(row, index)).filter(Boolean);
+  return rows.map((row, index) => parseOzonRow(row, index, now)).filter(Boolean);
 }
 
 module.exports = {

@@ -16,6 +16,7 @@ lib/config.js          пути состояния и лог
 lib/constants.js       общие HTTP-статусы, таймауты, лимиты, сигналы и CLI-флаги
 lib/text.js            нормализация текста, массивы/объекты, joinDetail
 lib/format.js          форматирование цен, дат и извлечение цены
+lib/deadline.js        разбор сроков хранения в ISO-дату
 lib/adapter.js         конструкторы результатов и ошибок адаптеров
 lib/atomic-file.js     атомарная запись tmp+fsync+rename
 lib/lifecycle.js       одноразовый release и обработчики сигналов
@@ -166,7 +167,8 @@ Chrome ищется в `/usr/bin/google-chrome-stable`, `/usr/bin/google-chrome`
       "price": "4 990 ₽",
       "url": "https://www.ozon.ru/my/orderdetails/?orderNumber=11728532-0401&postingId=53431465780",
       "ready": true,
-      "orderNumber": "11728532-0401"
+      "orderNumber": "11728532-0401",
+      "deadlineAt": "2027-01-05T20:59:59.000Z"
     }
   ],
   "providers": {
@@ -176,6 +178,8 @@ Chrome ищется в `/usr/bin/google-chrome-stable`, `/usr/bin/google-chrome`
 ```
 
 `providers` содержит только опрашиваемые маркетплейсы. `count` равен числу сохранённых заказов этого маркетплейса, `truncated` — `true`, если сайт вернул больше 100 заказов или сообщил, что есть ещё страницы. При ошибке маркетплейса его старые заказы сохраняются, а в `error` пишется код (`ozon_antibot`, `ozon_network`, `wildberries_antibot`, `wildberries_network`, `avito_antibot`, `avito_network`, `yandex_antibot`, `yandex_network`, `Chrome not found`, `profile_busy`, `ozon_http_*`, `wildberries_http_*`, `avito_http_*`, `yandex_http_*`, `yandex_bad_response`, `chrome_*`, `cdp_*`). QML переводит известные коды в понятные сообщения (`cdp_timeout_*` — как таймаут сайта, остальные `chrome_*`/`cdp_*` — как ошибку запуска Chrome).
+
+`deadlineAt` — ISO-время срока хранения заказа (если маркетплейс его отдал): Wildberries берёт ближайший `expiry_dt`, Авито — `expiresAt`/`storageDeadline` и т. п., Ozon и Яндекс Маркет разбирают текст вида «Хранится до 25.12» / «Заберите до 25 декабря» через `lib/deadline.js`. Поле используется напоминаниями и обратным отсчётом в карточке; при отсутствии срока оно пустое.
 
 Список заказов ограничен `MAX_ORDERS_PER_MARKET = 100` для каждого маркетплейса, поэтому один сайт не вытесняет заказы другого. Лимит применяется в `capOrders()` до записи состояния и расчёта уведомлений, при чтении `state.json` и в QML (`sanitizeOrders`). Если у маркетплейса сработал лимит (`truncated`), уведомления «новый заказ» для него подавляются, чтобы заказы, попавшие в видимую часть списка позже, не вызывали повторных уведомлений; смена статуса уже сохранённых заказов продолжает работать.
 
@@ -201,6 +205,7 @@ Chrome ищется в `/usr/bin/google-chrome-stable`, `/usr/bin/google-chrome`
 - ссылки в уведомлениях разрешены только на `https://ozon.ru`, `https://www.ozon.ru`, `https://wildberries.ru`, `https://www.wildberries.ru`, `https://avito.ru`, `https://www.avito.ru`, `https://market.yandex.ru`;
 - новые заказы отправляются только если предыдущее состояние маркетплейса было `ok` (первый запуск не спамит);
 - смена статуса: `critical` для готовности к получению, иначе `normal`;
+- напоминание о сроке хранения: для готового заказа с `deadlineAt` один раз при пересечении окна 24 часа и один раз — 2 часа до срока (`critical` во втором случае); повторных уведомлений нет, потому что сравнивается `previous.updatedAt` с границей окна;
 - `needLogin` отправляется один раз при переходе `needLogin` из `false` в `true`;
 - `buildNotifications()` — чистая функция, строящая список событий (её проверяют тесты), а `notifyChanges()` только отправляет события и пишет лог;
 - ссылки дополнительно проверяются `safeNotificationUrl()`.
@@ -215,6 +220,7 @@ Chrome ищется в `/usr/bin/google-chrome-stable`, `/usr/bin/google-chrome`
 - Путь к состоянию учитывает `OMARCHY_ORDERS_DIR` так же, как helper; приложение более старого состояния по `updatedAt` игнорируется.
 - `pollProcess` получает аргументы `--interval` и при необходимости `--force`; `loginProcess` разбирает stdout, показывает ошибку запуска (`loginError`) или занятость (`login_busy`), и запускает `refresh(true)` только если окно входа действительно закрылось.
 - Высота списка заказов ограничена `Style.space(240)` с прокруткой; высота попапа ограничена `Style.space(520)`.
+- Готовые заказы сортируются выше остальных и по близости `deadlineAt`; в карточке показывается обратный отсчёт (`осталось N дн./ч`), а при сроке меньше суток он подсвечивается как срочный.
 
 ## Разработка и отладка
 
