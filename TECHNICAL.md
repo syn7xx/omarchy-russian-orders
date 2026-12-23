@@ -188,7 +188,7 @@ Chrome ищется в `/usr/bin/google-chrome-stable`, `/usr/bin/google-chrome`
 - `OrderCard`, `NoticeBanner`, `MarketOption`, `SettingsPage` — локальные компоненты рядом с `BarWidget.qml`.
 - Ссылки заказов дополнительно проверяются в QML (`sanitizeUrl`): только `https://www.ozon.ru/...`, `https://www.wildberries.ru/...` и `https://www.avito.ru/...`.
 - `settingsPage` сбрасывается при закрытии попапа. На странице настроек чекбоксы строятся из `marketOptions`; последний включённый маркетплейс заблокирован (`locked`).
-- Названия и цвета маркетплейсов задаются словарями `marketLabels`, `marketFullLabels`, `marketColors`; цвета берутся из токенов темы (`Commons.Color.accent`/`warning`, для Авито — производный `Qt.lighter(accent, 1.35)`), поэтому меняются вместе с темой.
+- Названия и цвета маркетплейсов задаются словарями `marketLabels`, `marketFullLabels`, `marketColors`; цвета Ozon и Wildberries берутся из токенов темы (`Commons.Color.accent`/`warning`), Авито — фиксированный синий `#4aa8ff`, как на скриншотах.
 - Путь к состоянию учитывает `OMARCHY_ORDERS_DIR` так же, как helper; приложение более старого состояния по `updatedAt` игнорируется.
 - `pollProcess` получает аргументы `--interval` и при необходимости `--force`; `loginProcess` разбирает stdout, показывает ошибку запуска (`loginError`) или занятость (`login_busy`), и запускает `refresh(true)` только если окно входа действительно закрылось.
 - Высота списка заказов ограничена `Style.space(240)` с прокруткой; высота попапа ограничена `Style.space(520)`.

@@ -43,7 +43,7 @@ BarWidget {
   readonly property var marketColors: ({
     ozon: Commons.Color.accent,
     wildberries: Commons.Color.warning,
-    avito: Qt.lighter(Commons.Color.accent, 1.35)
+    avito: "#4aa8ff"
   })
   readonly property string stateDir: {
     var override = String(Quickshell.env("OMARCHY_ORDERS_DIR") || "").trim().replace(/\/+$/, "")
@@ -251,7 +251,14 @@ BarWidget {
     var date = new Date(snapshot.updatedAt)
     if (isNaN(date.getTime())) return strings.t("never")
     var locale = Qt.locale(Commons.I18n.formatLocale)
-    return formatText(strings.t("updated", "Updated %1"), [locale.toString(date, "HH:mm")])
+    var now = new Date()
+    var sameDay = date.getFullYear() === now.getFullYear()
+      && date.getMonth() === now.getMonth()
+      && date.getDate() === now.getDate()
+    var format = sameDay
+      ? "HH:mm"
+      : (date.getFullYear() === now.getFullYear() ? "dd.MM HH:mm" : "dd.MM.yyyy HH:mm")
+    return formatText(strings.t("updated", "Updated %1"), [locale.toString(date, format)])
   }
 
   function sanitizeUrl(value, market) {
