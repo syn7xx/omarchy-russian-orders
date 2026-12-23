@@ -23,6 +23,7 @@ markets/index.js       реестр адаптеров и разбор --markets
 markets/ozon.js        адаптер Ozon
 markets/wildberries.js адаптер Wildberries
 markets/avito.js       адаптер Авито
+markets/yandex.js      адаптер Яндекс Маркета
 i18n/                  строки ru/en
 test/orders.test.js    тесты парсеров, адаптеров и реестра
 test/core.test.js      тесты расписания, состояния, опроса, уведомлений и синхронности метаданных
@@ -30,9 +31,9 @@ test/runtime.test.js   тесты блокировки, state.json, интерв
 docs/screenshots/      скриншоты для README
 ```
 
-Маркетплейсы разделены по доменам: общий код в `orders.js` и `lib/`, всё специфичное для Ozon, Wildberries и Авито — в отдельных модулях `markets/<id>.js`. Каждый модуль экспортирует:
+Маркетплейсы разделены по доменам: общий код в `orders.js` и `lib/`, всё специфичное для Ozon, Wildberries, Авито и Яндекс Маркета — в отдельных модулях `markets/<id>.js`. Каждый модуль экспортирует:
 
-- `id` — идентификатор (`ozon`, `wildberries`, `avito`);
+- `id` — идентификатор (`ozon`, `wildberries`, `avito`, `yandex`);
 - `label` — короткое имя для уведомлений (`labels` с локализованными вариантами, если имя отличается в ru/en);
 - `loginUrl` — страница, открываемая при входе;
 - `parse` — чистый парсер (используется тестами);
@@ -116,6 +117,18 @@ Chrome ищется в `/usr/bin/google-chrome-stable`, `/usr/bin/google-chrome`
 - Безопасность: `429`/`439`, `too-many-requests`, `firewall`, `Доступ с вашего IP` или страница «Доступ ограничен: проблема с IP» → ошибка `avito_antibot`. Проверку QRATOR можно пройти в видимом окне входа, после чего cookie профиля позволяют опрашивать API.
 - Парсер `parseAvitoOrders()` — чистый, принимает массив или `{ orders }`.
 
+### Яндекс Маркет
+
+- Страница: `https://market.yandex.ru/my/orders?track=menu`.
+- Данные: same-origin `POST /api/web/market.offline.apphost.MarketOfflineApphost/GetOrdersListV2` с `credentials: include`, заголовками `sk`, `X-Market-Core-Service: mf-offline-desktop`, `X-Market-App-Version`, `X-Market-Front-Glue`, `X-Market-Page-Id`, `X-Market-Apphost-Target: apphost-offline-backends` и телом `{ path, params: { tab: "ACTIVE", pageSize: 20, pageToken? } }`. Значения `sk`, версии, glue и языка берутся из `window.state`.
+- Признак входа: `window.state.user.uid` или `window.state.user.login`; у гостя оба пусты, и адаптер сразу возвращает `needLogin`, не обращаясь к API.
+- Ответ AppHost: `{ result: { data: { ordersGroups, pageToken, isLastPage, selectedTab } } }`; поддерживаются также `result.ordersGroups`, `data.ordersGroups` и прямой `{ ordersGroups }`.
+- Пагинация: до 5 страниц по 20 групп с паузой 0,7 с, пока есть `pageToken` и `isLastPage` не `true`; при упоре в лимит возвращается `truncated: true`. Ошибка на любой странице отменяет весь частичный результат, чтобы не потерять заказы и не создать ложные уведомления.
+- Парсер `parseYandexOrders()` понимает нормализованные rich-text поля `title`/`subtitle1`/`subtitle2` (`[{ type: "TEXT", value }]`), выбирает статус из заголовков группы/заказа (или подписей, если заголовок — только номер заказа), товар — из `order.items[].title`, цену — по символу `₽`/`руб`, адрес, срок хранения и прочие детали — из подписей и informers. Завершённые и отменённые заказы отбрасываются.
+- Идентификатор: `order.id`, иначе `onClick.params.orderId`, иначе id группы. Ссылка: `https://market.yandex.ru/my/order/<orderId>`.
+- Готовность: `READY_RE` по статусу и подписям («Готов к получению», «Доставлен в пункт выдачи», «Можно забрать», «Заберите» и т. п.).
+- Ошибки: `401`, `needLogin` или error-ответ с кодом `401`/сообщением об авторизации → `needLogin`; `403`/`429`, капча в заголовке/URL или error-ответ `403`/`429` → `yandex_antibot`; сетевой сбой (`status: 0`) → `yandex_network`; прочие HTTP-коды и `APPHOST_ERROR` → `yandex_http_<код>`; невалидный JSON при `200` → `yandex_bad_response`.
+
 ### Добавление нового маркетплейса
 
 1. Создать `markets/<id>.js` с интерфейсом адаптера.
@@ -152,7 +165,7 @@ Chrome ищется в `/usr/bin/google-chrome-stable`, `/usr/bin/google-chrome`
 }
 ```
 
-`providers` содержит только опрашиваемые маркетплейсы. `count` равен числу сохранённых заказов этого маркетплейса, `truncated` — `true`, если сайт вернул больше 100 заказов или сообщил, что есть ещё страницы. При ошибке маркетплейса его старые заказы сохраняются, а в `error` пишется код (`ozon_antibot`, `ozon_network`, `wildberries_antibot`, `wildberries_network`, `avito_antibot`, `avito_network`, `Chrome not found`, `profile_busy`, `ozon_http_*`, `wildberries_http_*`, `avito_http_*`, `chrome_*`, `cdp_*`). QML переводит известные коды в понятные сообщения (`cdp_timeout_*` — как таймаут сайта, остальные `chrome_*`/`cdp_*` — как ошибку запуска Chrome).
+`providers` содержит только опрашиваемые маркетплейсы. `count` равен числу сохранённых заказов этого маркетплейса, `truncated` — `true`, если сайт вернул больше 100 заказов или сообщил, что есть ещё страницы. При ошибке маркетплейса его старые заказы сохраняются, а в `error` пишется код (`ozon_antibot`, `ozon_network`, `wildberries_antibot`, `wildberries_network`, `avito_antibot`, `avito_network`, `yandex_antibot`, `yandex_network`, `Chrome not found`, `profile_busy`, `ozon_http_*`, `wildberries_http_*`, `avito_http_*`, `yandex_http_*`, `yandex_bad_response`, `chrome_*`, `cdp_*`). QML переводит известные коды в понятные сообщения (`cdp_timeout_*` — как таймаут сайта, остальные `chrome_*`/`cdp_*` — как ошибку запуска Chrome).
 
 Список заказов ограничен `MAX_ORDERS_PER_MARKET = 100` для каждого маркетплейса, поэтому один сайт не вытесняет заказы другого. Лимит применяется в `capOrders()` до записи состояния и расчёта уведомлений, при чтении `state.json` и в QML (`sanitizeOrders`). Если у маркетплейса сработал лимит (`truncated`), уведомления «новый заказ» для него подавляются, чтобы заказы, попавшие в видимую часть списка позже, не вызывали повторных уведомлений; смена статуса уже сохранённых заказов продолжает работать.
 
@@ -175,7 +188,7 @@ Chrome ищется в `/usr/bin/google-chrome-stable`, `/usr/bin/google-chrome`
 - локаль выбирается по `LC_ALL`/`LC_MESSAGES`/`LANG` (`ru*` → русский, иначе английский);
 - используется `/usr/share/omarchy/bin/omarchy-notification-send` (с `--app-name Orders`, иконкой, приоритетом и `--exec xdg-open <url>`), запасной вариант — `notify-send`;
 - текст очищается от управляющих символов, обрезается до 180 символов, экранирует `&`, `<`, `>` и не может начинаться с `-` (иначе `omarchy-notification-send` принял бы название товара за опцию);
-- ссылки в уведомлениях разрешены только на `https://ozon.ru`, `https://www.ozon.ru`, `https://wildberries.ru`, `https://www.wildberries.ru`, `https://avito.ru`, `https://www.avito.ru`;
+- ссылки в уведомлениях разрешены только на `https://ozon.ru`, `https://www.ozon.ru`, `https://wildberries.ru`, `https://www.wildberries.ru`, `https://avito.ru`, `https://www.avito.ru`, `https://market.yandex.ru`;
 - новые заказы отправляются только если предыдущее состояние маркетплейса было `ok` (первый запуск не спамит);
 - смена статуса: `critical` для готовности к получению, иначе `normal`;
 - `needLogin` отправляется один раз при переходе `needLogin` из `false` в `true`;
@@ -186,9 +199,9 @@ Chrome ищется в `/usr/bin/google-chrome-stable`, `/usr/bin/google-chrome`
 
 - `BarWidget.qml` — `BarWidget` из Omarchy, `WidgetButton` и `PopupCard`; i18n через `Commons.Translations`; настройки читаются через `root.setting(key, default)`.
 - `OrderCard`, `NoticeBanner`, `MarketOption`, `SettingsPage` — локальные компоненты рядом с `BarWidget.qml`.
-- Ссылки заказов дополнительно проверяются в QML (`sanitizeUrl`): только `https://www.ozon.ru/...`, `https://www.wildberries.ru/...` и `https://www.avito.ru/...`.
+- Ссылки заказов дополнительно проверяются в QML (`sanitizeUrl`): только `https://www.ozon.ru/...`, `https://www.wildberries.ru/...`, `https://www.avito.ru/...` и `https://market.yandex.ru/...`.
 - `settingsPage` сбрасывается при закрытии попапа. На странице настроек чекбоксы строятся из `marketOptions`; последний включённый маркетплейс заблокирован (`locked`).
-- Названия и цвета маркетплейсов задаются словарями `marketLabels`, `marketFullLabels`, `marketColors`; цвета Ozon и Wildberries берутся из токенов темы (`Commons.Color.accent`/`warning`), Авито — фиксированный синий `#4aa8ff`, как на скриншотах.
+- Названия и цвета маркетплейсов задаются словарями `marketLabels`, `marketFullLabels`, `marketColors`; цвета Ozon и Wildberries берутся из токенов темы (`Commons.Color.accent`/`warning`), Авито — фиксированный синий `#4aa8ff`, как на скриншотах, Яндекс Маркета — фирменный красный `#fc3f1d`.
 - Путь к состоянию учитывает `OMARCHY_ORDERS_DIR` так же, как helper; приложение более старого состояния по `updatedAt` игнорируется.
 - `pollProcess` получает аргументы `--interval` и при необходимости `--force`; `loginProcess` разбирает stdout, показывает ошибку запуска (`loginError`) или занятость (`login_busy`), и запускает `refresh(true)` только если окно входа действительно закрылось.
 - Высота списка заказов ограничена `Style.space(240)` с прокруткой; высота попапа ограничена `Style.space(520)`.
@@ -217,5 +230,5 @@ omarchy agent look plugin . --set popupOpen=true
 
 - Статусы берутся из внутренних API сайтов маркетплейсов; они могут измениться без предупреждения и сломать парсер. При ошибке парсинга показывается ошибка, а предыдущие заказы сохраняются.
 - Автоматизированный доступ к личному кабинету — серая зона по правилам маркетплейсов. Опрос щадящий (один короткий запуск браузера за интервал), но использовать плагин стоит на свой риск.
-- Для Ozon при включённом VPN/прокси возможна блокировка антибота; для Wildberries — устаревание `__wbaas`-токена; для Авито — проверка QRATOR по IP или капча, которую нужно пройти в окне входа.
+- Для Ozon при включённом VPN/прокси возможна блокировка антибота; для Wildberries — устаревание `__wbaas`-токена; для Авито — проверка QRATOR по IP или капча, которую нужно пройти в окне входа; для Яндекс Маркета — капча или ошибка AppHost, которую можно пройти/обновить в окне входа.
 - Плагин не предназначен для одновременного запуска с другим экземпляром Chrome на том же профиле: helper вернёт `profile_busy` и не будет ломать открытое окно входа. Между собственными helper-процессами (poll/login) конфликт исключён `helper.lock`.

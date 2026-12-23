@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Ozon, Wildberries and Avito order tracker. Each marketplace lives in
+// Ozon, Wildberries, Avito and Yandex Market order tracker. Each marketplace lives in
 // markets/<id>.js; this file handles the CLI, polling lifecycle and state updates.
 
 const { MARKET_BY_ID, normalizeMarkets, marketsFromArgs } = require('./markets');
@@ -206,7 +206,7 @@ async function main() {
   else if (command === 'login') await login(markets);
   else if (command === 'state') printState();
   else {
-    console.error('Usage: node orders.js poll|login|state [--markets ozon,wildberries,avito] [--interval N] [--force]');
+    console.error('Usage: node orders.js poll|login|state [--markets ozon,wildberries,avito,yandex] [--interval N] [--force]');
     process.exitCode = 2;
   }
 }

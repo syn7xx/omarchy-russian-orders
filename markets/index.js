@@ -3,8 +3,9 @@
 const ozon = require('./ozon');
 const wildberries = require('./wildberries');
 const avito = require('./avito');
+const yandex = require('./yandex');
 
-const MARKETS = [ozon, wildberries, avito];
+const MARKETS = [ozon, wildberries, avito, yandex];
 const MARKET_IDS = MARKETS.map((market) => market.id);
 const MARKET_BY_ID = Object.fromEntries(MARKETS.map((market) => [market.id, market]));
 

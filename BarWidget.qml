@@ -7,7 +7,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Active Ozon, Wildberries and Avito orders in the bar. The Node helper polls
+// Active Ozon, Wildberries, Avito and Yandex Market orders in the bar. The Node helper polls
 // in a dedicated Chrome profile and writes state.json; the popup renders that state.
 BarWidget {
   id: root
@@ -29,21 +29,24 @@ BarWidget {
 
   onPopupOpenChanged: if (!popupOpen) settingsPage = false
 
-  readonly property var supportedMarkets: ["ozon", "wildberries", "avito"]
+  readonly property var supportedMarkets: ["ozon", "wildberries", "avito", "yandex"]
   readonly property var marketLabels: ({
     ozon: "ozon",
     wildberries: "wildberries",
-    avito: "avito"
+    avito: "avito",
+    yandex: "yandex"
   })
   readonly property var marketFullLabels: ({
     ozon: "ozon",
     wildberries: "wildberriesFull",
-    avito: "avito"
+    avito: "avito",
+    yandex: "yandexFull"
   })
   readonly property var marketColors: ({
     ozon: Commons.Color.accent,
     wildberries: Commons.Color.warning,
-    avito: "#4aa8ff"
+    avito: "#4aa8ff",
+    yandex: "#fc3f1d"
   })
   readonly property string stateDir: {
     var override = String(Quickshell.env("OMARCHY_ORDERS_DIR") || "").trim().replace(/\/+$/, "")
@@ -236,6 +239,8 @@ BarWidget {
       case "wildberries_network": return strings.t("errNetwork")
       case "avito_antibot": return strings.t("errAvitoAntibot")
       case "avito_network": return strings.t("errNetwork")
+      case "yandex_antibot": return strings.t("errYandexAntibot")
+      case "yandex_network": return strings.t("errNetwork")
       case "Chrome not found": return strings.t("errChrome")
       case "profile_busy": return strings.t("busy")
       case "login_busy": return strings.t("loginBusy")
@@ -266,6 +271,7 @@ BarWidget {
     if (market === "ozon" && url.indexOf("https://www.ozon.ru/") === 0) return url
     if (market === "wildberries" && url.indexOf("https://www.wildberries.ru/") === 0) return url
     if (market === "avito" && url.indexOf("https://www.avito.ru/") === 0) return url
+    if (market === "yandex" && url.indexOf("https://market.yandex.ru/") === 0) return url
     return ""
   }
 
@@ -354,7 +360,8 @@ BarWidget {
     if (!url) return
     if (url.indexOf("https://www.ozon.ru/") !== 0
       && url.indexOf("https://www.wildberries.ru/") !== 0
-      && url.indexOf("https://www.avito.ru/") !== 0) return
+      && url.indexOf("https://www.avito.ru/") !== 0
+      && url.indexOf("https://market.yandex.ru/") !== 0) return
     Quickshell.execDetached(["xdg-open", url])
   }
 

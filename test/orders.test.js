@@ -14,6 +14,7 @@ const {
 const ozon = require('../markets/ozon.js');
 const wildberries = require('../markets/wildberries.js');
 const avito = require('../markets/avito.js');
+const yandex = require('../markets/yandex.js');
 const { loginTargets, parsePollOptions } = require('../orders.js');
 const { neutralizeNotificationText } = require('../lib/notify.js');
 
@@ -429,20 +430,138 @@ test('notification text neutralizes markup, control characters and option-like p
   assert.equal(neutralizeNotificationText('--urgency=critical').startsWith('-'), false);
 });
 
+test('parseYandexOrders keeps active orders, product, pickup and deadline', () => {
+  const rich = (value) => [{ type: 'TEXT', value }];
+  const payload = {
+    result: {
+      data: {
+        ordersGroups: [
+          {
+            id: 'group-1',
+            title: rich('Заказ № 12345678'),
+            subtitle1: rich('Оформлен 20 декабря'),
+            orders: [
+              {
+                id: 12345678,
+                title: rich('Доставлен в пункт выдачи'),
+                subtitle1: rich('Пункт выдачи: Москва, ул. Тверская, 1'),
+                subtitle2: rich('Заберите до 25 декабря'),
+                items: [
+                  { title: rich('Наушники беспроводные'), subtitle: rich('1 шт. · 4 990 ₽') },
+                  { title: rich('Чехол'), subtitle: rich('1 шт.') },
+                ],
+              },
+              {
+                id: 12345679,
+                title: rich('В пути'),
+                subtitle1: rich('Ожидается 28 декабря'),
+                items: [{ title: rich('Книга') }],
+              },
+              {
+                id: 12345680,
+                title: rich('Получен'),
+                items: [{ title: rich('Старый заказ') }],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
+
+  const orders = yandex.parse(payload);
+  assert.equal(orders.length, 2);
+  assert.equal(orders[0].market, 'yandex');
+  assert.equal(orders[0].id, 'yandex-12345678');
+  assert.equal(orders[0].title, 'Наушники беспроводные +1');
+  assert.equal(orders[0].status, 'Доставлен в пункт выдачи');
+  assert.equal(orders[0].ready, true);
+  assert.equal(orders[0].price, '4 990 ₽');
+  assert.equal(orders[0].orderNumber, '12345678');
+  assert.equal(orders[0].url, 'https://market.yandex.ru/my/order/12345678');
+  assert.match(orders[0].detail, /Пункт выдачи: Москва, ул\. Тверская, 1/);
+  assert.match(orders[0].detail, /Заберите до 25 декабря/);
+
+  assert.equal(orders[1].id, 'yandex-12345679');
+  assert.equal(orders[1].title, 'Книга');
+  assert.equal(orders[1].status, 'В пути');
+  assert.equal(orders[1].ready, false);
+  assert.match(orders[1].detail, /Ожидается 28 декабря/);
+});
+
+test('parseYandexOrders reads status from the group and order id from an action', () => {
+  const rich = (value) => [{ type: 'TEXT', value }];
+  const orders = yandex.parse({
+    ordersGroups: [
+      {
+        id: 'group-2',
+        title: rich('Готов к получению'),
+        orders: [
+          {
+            title: rich('Заказ № 555'),
+            onClick: { name: 'SHOW_ORDER', params: { orderId: 987654 } },
+            items: [],
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(orders.length, 1);
+  assert.equal(orders[0].id, 'yandex-987654');
+  assert.equal(orders[0].title, 'Заказ 987654');
+  assert.equal(orders[0].status, 'Готов к получению');
+  assert.equal(orders[0].ready, true);
+  assert.equal(orders[0].url, 'https://market.yandex.ru/my/order/987654');
+});
+
+test('interpretYandexResult maps login, antibot, network and HTTP failures', () => {
+  assert.deepEqual(yandex.interpret({ needLogin: true, status: 401, text: '', groups: [] }), {
+    needLogin: true,
+    orders: [],
+  });
+  assert.deepEqual(yandex.interpret({ status: 401, text: '', groups: [] }), { needLogin: true, orders: [] });
+  assert.throws(() => yandex.interpret({ status: 0, text: 'timeout' }), /yandex_network/);
+  assert.throws(() => yandex.interpret({ status: 403, text: '' }), /yandex_antibot/);
+  assert.throws(() => yandex.interpret({ status: 429, text: '' }), /yandex_antibot/);
+  assert.throws(() => yandex.interpret({ status: 500, text: '' }), /yandex_http_500/);
+  assert.throws(
+    () => yandex.interpret({ status: 200, pageTitle: 'Подтвердите, что вы не робот' }),
+    /yandex_antibot/,
+  );
+  assert.deepEqual(
+    yandex.interpret({ status: 200, text: JSON.stringify({ error: { status: 401, message: 'unauthorized' } }) }),
+    { needLogin: true, orders: [] },
+  );
+  assert.throws(
+    () => yandex.interpret({ status: 200, text: JSON.stringify({ error: { status: 500, code: 'APPHOST_ERROR' } }) }),
+    /yandex_http_500/,
+  );
+  assert.deepEqual(
+    yandex.interpret({ status: 200, text: JSON.stringify({ result: { data: { ordersGroups: [] } } }) }),
+    { needLogin: false, orders: [], truncated: false },
+  );
+  assert.deepEqual(
+    yandex.interpret({ status: 200, groups: [], hasMore: true }),
+    { needLogin: false, orders: [], truncated: true },
+  );
+});
+
 test('marketplace registry keeps one adapter per domain', () => {
-  assert.deepEqual(MARKET_IDS, ['ozon', 'wildberries', 'avito']);
+  assert.deepEqual(MARKET_IDS, ['ozon', 'wildberries', 'avito', 'yandex']);
 });
 
 test('normalizeMarkets and marketsFromArgs default to all and accept selected lists', () => {
-  assert.deepEqual(normalizeMarkets(undefined), ['ozon', 'wildberries', 'avito']);
-  assert.deepEqual(normalizeMarkets([]), ['ozon', 'wildberries', 'avito']);
+  assert.deepEqual(normalizeMarkets(undefined), ['ozon', 'wildberries', 'avito', 'yandex']);
+  assert.deepEqual(normalizeMarkets([]), ['ozon', 'wildberries', 'avito', 'yandex']);
   assert.deepEqual(normalizeMarkets('ozon'), ['ozon']);
   assert.deepEqual(normalizeMarkets('ozon,unknown,ozon'), ['ozon']);
   assert.deepEqual(normalizeMarkets(['wildberries']), ['wildberries']);
   assert.deepEqual(normalizeMarkets('avito'), ['avito']);
-  assert.deepEqual(marketsFromArgs([]), ['ozon', 'wildberries', 'avito']);
+  assert.deepEqual(normalizeMarkets('yandex'), ['yandex']);
+  assert.deepEqual(marketsFromArgs([]), ['ozon', 'wildberries', 'avito', 'yandex']);
   assert.deepEqual(marketsFromArgs(['--markets', 'ozon']), ['ozon']);
   assert.deepEqual(marketsFromArgs(['--markets=wildberries']), ['wildberries']);
   assert.deepEqual(marketsFromArgs(['--markets', 'avito']), ['avito']);
-  assert.deepEqual(marketsFromArgs(['--markets', '']), ['ozon', 'wildberries', 'avito']);
+  assert.deepEqual(marketsFromArgs(['--markets', 'yandex']), ['yandex']);
+  assert.deepEqual(marketsFromArgs(['--markets', '']), ['ozon', 'wildberries', 'avito', 'yandex']);
 });

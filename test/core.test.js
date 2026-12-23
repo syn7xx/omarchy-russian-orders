@@ -230,6 +230,7 @@ test('Cdp.send cleans up pending state when the socket write throws', async () =
 test('safeNotificationUrl allows only marketplace https links', () => {
   assert.equal(safeNotificationUrl('https://www.avito.ru/orders/1'), 'https://www.avito.ru/orders/1');
   assert.equal(safeNotificationUrl('https://ozon.ru/order/1'), 'https://ozon.ru/order/1');
+  assert.equal(safeNotificationUrl('https://market.yandex.ru/my/order/123'), 'https://market.yandex.ru/my/order/123');
   assert.equal(safeNotificationUrl('http://www.ozon.ru/order/1'), '');
   assert.equal(safeNotificationUrl('https://evil.example/order'), '');
   assert.equal(safeNotificationUrl('javascript:alert(1)'), '');
@@ -252,10 +253,10 @@ test('manifest, QML and i18n stay in sync with the marketplace registry', () => 
   const requiredKeys = [
     'title', 'tooltip', 'tooltipReady', 'refreshing', 'updated', 'never', 'empty',
     'refresh', 'login', 'loginHint', 'signingIn', 'needLogin', 'providerError', 'busy', 'loginBusy',
-    'ozon', 'wildberries', 'wildberriesFull', 'avito', 'marketsTitle',
+    'ozon', 'wildberries', 'wildberriesFull', 'avito', 'yandex', 'yandexFull', 'marketsTitle',
     'summaryActive', 'summaryReady', 'summaryActiveReady', 'readyBadge',
     'intervalOff', 'intervalMinutes', 'intervalHour', 'intervalHours', 'intervalTooltip',
-    'errOzonAntibot', 'errWbAntibot', 'errAvitoAntibot', 'errNetwork', 'errTimeout',
+    'errOzonAntibot', 'errWbAntibot', 'errAvitoAntibot', 'errYandexAntibot', 'errNetwork', 'errTimeout',
     'errChrome', 'errChromeStart', 'errHttp', 'errGeneric',
     'settings', 'back', 'autoRefresh', 'autoRefreshHint', 'settingsHint',
   ];
