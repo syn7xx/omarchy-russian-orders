@@ -546,6 +546,39 @@ test('interpretYandexResult maps login, antibot, network and HTTP failures', () 
   );
 });
 
+test('avito and yandex read pass browser config as an argument array', async () => {
+  const makeBrowser = (result) => ({
+    openPage: async () => ({ id: 1 }),
+    closePage: async () => {},
+    waitFor: async () => true,
+    evaluateWithTimeout: async (page, fn, args, timeoutMs) => {
+      assert.ok(Array.isArray(args), 'evaluateWithTimeout expects an array of arguments');
+      assert.equal(args.length, 1);
+      assert.ok(timeoutMs > 0);
+      return result;
+    },
+  });
+
+  const avitoResult = await avito.read(makeBrowser({
+    pageUrl: 'https://www.avito.ru/orders/purchases',
+    pageTitle: '',
+    first: { status: 200, text: '', json: [] },
+    orders: [],
+    complete: true,
+    hasMore: false,
+  }));
+  assert.deepEqual(avitoResult, { needLogin: false, orders: [], truncated: false });
+
+  const yandexResult = await yandex.read(makeBrowser({
+    status: 200,
+    pageUrl: 'https://market.yandex.ru/my/orders',
+    pageTitle: '',
+    groups: [],
+    hasMore: false,
+  }));
+  assert.deepEqual(yandexResult, { needLogin: false, orders: [], truncated: false });
+});
+
 test('marketplace registry keeps one adapter per domain', () => {
   assert.deepEqual(MARKET_IDS, ['ozon', 'wildberries', 'avito', 'yandex']);
 });

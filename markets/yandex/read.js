@@ -143,7 +143,7 @@ async function read(browser) {
           groups,
           hasMore,
         });
-      }, BROWSER_CONFIG, TIMEOUTS.MULTIPAGE_EVALUATE_MS);
+      }, [BROWSER_CONFIG], TIMEOUTS.MULTIPAGE_EVALUATE_MS);
 
       return interpretYandexResult(result);
     },

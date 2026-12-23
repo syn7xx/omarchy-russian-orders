@@ -74,7 +74,7 @@ async function read(browser) {
         }
         out.hasMore = hasMore;
         return out;
-      }, BROWSER_CONFIG, TIMEOUTS.MULTIPAGE_EVALUATE_MS);
+      }, [BROWSER_CONFIG], TIMEOUTS.MULTIPAGE_EVALUATE_MS);
 
       return interpretAvitoResult(result);
     },
