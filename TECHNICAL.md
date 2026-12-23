@@ -13,6 +13,12 @@ SettingsPage.qml       страница настроек внутри видже
 MarketOption.qml       строка-чекбокс маркетплейса
 orders.js              CLI: poll, login, state; жизненный цикл опроса
 lib/config.js          пути состояния и лог
+lib/constants.js       общие HTTP-статусы, таймауты, лимиты, сигналы и CLI-флаги
+lib/text.js            нормализация текста, массивы/объекты, joinDetail
+lib/format.js          форматирование цен, дат и извлечение цены
+lib/adapter.js         конструкторы результатов и ошибок адаптеров
+lib/atomic-file.js     атомарная запись tmp+fsync+rename
+lib/lifecycle.js       одноразовый release и обработчики сигналов
 lib/lock.js            атомарная блокировка helper (helper.lock)
 lib/schedule.js        проверка, истёк ли интервал опроса
 lib/browser.js         Chrome, CDP-клиент, блокировки профиля
@@ -20,10 +26,14 @@ lib/state.js           чтение/запись state.json, очистка и �
 lib/poller.js          опрос одного маркетплейса и слияние с предыдущим состоянием
 lib/notify.js          построение событий уведомлений, отправка и экранирование текста
 markets/index.js       реестр адаптеров и разбор --markets
-markets/ozon.js        адаптер Ozon
-markets/wildberries.js адаптер Wildberries
-markets/avito.js       адаптер Авито
-markets/yandex.js      адаптер Яндекс Маркета
+markets/ozon.js        фасад адаптера Ozon
+markets/ozon/          constants.js, parse.js, interpret.js, read.js
+markets/wildberries.js фасад адаптера Wildberries
+markets/wildberries/   constants.js, parse.js, interpret.js, read.js
+markets/avito.js       фасад адаптера Авито
+markets/avito/         constants.js, parse.js, interpret.js, read.js
+markets/yandex.js      фасад адаптера Яндекс Маркета
+markets/yandex/        constants.js, parse.js, interpret.js, read.js
 i18n/                  строки ru/en
 test/orders.test.js    тесты парсеров, адаптеров и реестра
 test/core.test.js      тесты расписания, состояния, опроса, уведомлений и синхронности метаданных
@@ -31,7 +41,7 @@ test/runtime.test.js   тесты блокировки, state.json, интерв
 docs/screenshots/      скриншоты для README
 ```
 
-Маркетплейсы разделены по доменам: общий код в `orders.js` и `lib/`, всё специфичное для Ozon, Wildberries, Авито и Яндекс Маркета — в отдельных модулях `markets/<id>.js`. Каждый модуль экспортирует:
+Маркетплейсы разделены по доменам: общий код в `orders.js` и `lib/`, всё специфичное для Ozon, Wildberries, Авито и Яндекс Маркета — в каталогах `markets/<id>/` с модулями `constants.js`, `parse.js`, `interpret.js` и `read.js`; `markets/<id>.js` — публичный фасад для реестра и тестов. Каждый фасад экспортирует:
 
 - `id` — идентификатор (`ozon`, `wildberries`, `avito`, `yandex`);
 - `label` — короткое имя для уведомлений (`labels` с локализованными вариантами, если имя отличается в ru/en);
@@ -131,7 +141,7 @@ Chrome ищется в `/usr/bin/google-chrome-stable`, `/usr/bin/google-chrome`
 
 ### Добавление нового маркетплейса
 
-1. Создать `markets/<id>.js` с интерфейсом адаптера.
+1. Создать каталог `markets/<id>/` с `constants.js`, `parse.js`, `interpret.js`, `read.js` и фасад `markets/<id>.js` с интерфейсом адаптера.
 2. Добавить его в `markets/index.js`.
 3. Добавить идентификатор в `supportedMarkets`, `marketLabels`/`marketFullLabels`/`marketColors` в `BarWidget.qml`, строки в `i18n/*.json` и описание в `manifest.json` (тест `test/core.test.js` проверяет, что реестр, манифест, QML и i18n совпадают).
 4. Добавить тесты парсера/интерпретатора в `test/orders.test.js`.

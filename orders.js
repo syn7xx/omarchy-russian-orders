@@ -4,31 +4,36 @@
 // Ozon, Wildberries, Avito and Yandex Market order tracker. Each marketplace lives in
 // markets/<id>.js; this file handles the CLI, polling lifecycle and state updates.
 
-const { MARKET_BY_ID, normalizeMarkets, marketsFromArgs } = require('./markets');
+const { MARKETS, MARKET_IDS, MARKET_BY_ID, normalizeMarkets, marketsFromArgs } = require('./markets');
 const { log } = require('./lib/config');
+const { CLI } = require('./lib/constants');
 const { launchBrowser, openLoginWindow, Cdp, Browser, stopProcess, profileInUse } = require('./lib/browser');
-const { provider, emptyState, capOrders, readState, writeState } = require('./lib/state');
+const { failedProvider, busyState, emptyState, capOrders, readState, writeState } = require('./lib/state');
 const { pollMarket } = require('./lib/poller');
 const { pollDue } = require('./lib/schedule');
 const { acquireLock, lockOwner } = require('./lib/lock');
 const { notifyChanges } = require('./lib/notify');
+const { once, installSignalHandlers, SIGNAL_EXIT_CODE } = require('./lib/lifecycle');
+
+const INTERVAL_PREFIX = `${CLI.INTERVAL}=`;
+const USAGE = `Usage: node orders.js poll|login|state [--markets ${MARKET_IDS.join(',')}] [--interval N] [--force]`;
 
 function parsePollOptions(args) {
   let force = false;
   let intervalMin = 0;
   for (let i = 0; i < args.length; i++) {
     const arg = String(args[i] || '');
-    if (arg === '--force') {
+    if (arg === CLI.FORCE) {
       force = true;
-    } else if (arg === '--interval') {
+    } else if (arg === CLI.INTERVAL) {
       const next = args[i + 1];
       if (next !== undefined && !String(next).startsWith('--')) {
         const value = Number(next);
         if (Number.isFinite(value) && value > 0) intervalMin = value;
         i++;
       }
-    } else if (arg.startsWith('--interval=')) {
-      const value = Number(arg.slice('--interval='.length));
+    } else if (arg.startsWith(INTERVAL_PREFIX)) {
+      const value = Number(arg.slice(INTERVAL_PREFIX.length));
       if (Number.isFinite(value) && value > 0) intervalMin = value;
     }
   }
@@ -52,7 +57,7 @@ function reportBusy(previous, owner) {
     console.log(JSON.stringify(previous));
     return;
   }
-  const busy = Object.assign({}, previous, { busy: true });
+  const busy = busyState(previous);
   writeState(busy);
   console.log(JSON.stringify(busy));
 }
@@ -64,12 +69,7 @@ async function poll(selectedMarkets, options = {}) {
     reportBusy(readState(), lockOwner());
     return;
   }
-  let released = false;
-  const releaseLock = () => {
-    if (released) return;
-    released = true;
-    lock.release();
-  };
+  const releaseLock = once(() => lock.release());
 
   let handle = null;
   let cdp = null;
@@ -84,10 +84,9 @@ async function poll(selectedMarkets, options = {}) {
   const onSignal = () => {
     killChrome();
     releaseLock();
-    process.exit(143);
+    process.exit(SIGNAL_EXIT_CODE);
   };
-  const signals = ['SIGTERM', 'SIGINT', 'SIGHUP'];
-  for (const signal of signals) process.once(signal, onSignal);
+  const removeSignalHandlers = installSignalHandlers(onSignal);
 
   try {
     const previous = readState();
@@ -96,7 +95,7 @@ async function poll(selectedMarkets, options = {}) {
       return;
     }
     if (profileInUse()) {
-      const busy = Object.assign({}, previous, { busy: true });
+      const busy = busyState(previous);
       writeState(busy);
       console.log(JSON.stringify(busy));
       return;
@@ -112,17 +111,16 @@ async function poll(selectedMarkets, options = {}) {
       }
     } catch (error) {
       // The browser itself failed to start: keep the last known orders for enabled markets.
-      log(`browser failed: ${error.message}`);
+      const message = (error && error.message) || 'error';
+      log(`browser failed: ${message}`);
       state.orders = previous.orders.filter((order) => enabled.includes(order.market));
       state.providers = {};
       for (const id of enabled) {
         const old = previous.providers && previous.providers[id];
-        state.providers[id] = provider(
-          false,
-          Boolean(old && old.needLogin),
-          error.message || 'error',
+        state.providers[id] = failedProvider(
+          old,
+          message,
           state.orders.filter((order) => order.market === id).length,
-          Boolean(old && old.truncated),
         );
       }
     } finally {
@@ -137,7 +135,7 @@ async function poll(selectedMarkets, options = {}) {
     notifyChanges(previous, state, enabled);
   } finally {
     releaseLock();
-    for (const signal of signals) process.removeListener(signal, onSignal);
+    removeSignalHandlers();
   }
 }
 
@@ -161,20 +159,14 @@ async function login(selectedMarkets) {
     console.log(JSON.stringify({ ok: false, busy: true }));
     return;
   }
-  let released = false;
-  const releaseLock = () => {
-    if (released) return;
-    released = true;
-    lock.release();
-  };
+  const releaseLock = once(() => lock.release());
   // A visible sign-in window is left open if the helper is stopped; only the
   // lock is released so a later poll does not see a stale helper lock.
   const onSignal = () => {
     releaseLock();
-    process.exit(143);
+    process.exit(SIGNAL_EXIT_CODE);
   };
-  const signals = ['SIGTERM', 'SIGINT', 'SIGHUP'];
-  for (const signal of signals) process.once(signal, onSignal);
+  const removeSignalHandlers = installSignalHandlers(onSignal);
 
   try {
     const pages = targets.map((id) => MARKET_BY_ID[id].loginUrl);
@@ -190,7 +182,7 @@ async function login(selectedMarkets) {
     console.log(JSON.stringify({ ok: true, closed: true, markets: targets }));
   } finally {
     releaseLock();
-    for (const signal of signals) process.removeListener(signal, onSignal);
+    removeSignalHandlers();
   }
 }
 
@@ -206,7 +198,7 @@ async function main() {
   else if (command === 'login') await login(markets);
   else if (command === 'state') printState();
   else {
-    console.error('Usage: node orders.js poll|login|state [--markets ozon,wildberries,avito,yandex] [--interval N] [--force]');
+    console.error(USAGE);
     process.exitCode = 2;
   }
 }

@@ -19,6 +19,19 @@ BarWidget {
   readonly property string loginGlyph: "󰍂"
   readonly property string settingsGlyph: "󰒓"
 
+  readonly property int defaultIntervalMin: 30
+  readonly property int maxIntervalMin: 1440
+  readonly property int minutesPerHour: 60
+  readonly property int millisecondsPerMinute: 60000
+  readonly property var intervalPresets: [15, 30, 60, 120, 360, 0]
+  readonly property int pollIntervalMs: 30000
+  readonly property int maxOrdersPerMarket: 100
+  readonly property int maxOrderIdLength: 120
+  readonly property int maxOrderTextLength: 200
+  readonly property int maxOrderPriceLength: 40
+  readonly property int maxHttpErrorCodeLength: 40
+  readonly property int maxGenericErrorLength: 60
+
   property var snapshot: ({ orders: [], providers: {}, updatedAt: "", busy: false })
   property var pollCommand: []
   property bool popupOpen: false
@@ -47,6 +60,30 @@ BarWidget {
     wildberries: Commons.Color.warning,
     avito: "#4aa8ff",
     yandex: "#fc3f1d"
+  })
+  readonly property var marketUrlPrefixes: ({
+    ozon: "https://www.ozon.ru/",
+    wildberries: "https://www.wildberries.ru/",
+    avito: "https://www.avito.ru/",
+    yandex: "https://market.yandex.ru/"
+  })
+  readonly property var orderUrlPrefixes: {
+    var prefixes = []
+    for (var market in root.marketUrlPrefixes) prefixes.push(root.marketUrlPrefixes[market])
+    return prefixes
+  }
+  readonly property var providerErrorLabels: ({
+    ozon_antibot: "errOzonAntibot",
+    ozon_network: "errNetwork",
+    wildberries_antibot: "errWbAntibot",
+    wildberries_network: "errNetwork",
+    avito_antibot: "errAvitoAntibot",
+    avito_network: "errNetwork",
+    yandex_antibot: "errYandexAntibot",
+    yandex_network: "errNetwork",
+    "Chrome not found": "errChrome",
+    profile_busy: "busy",
+    login_busy: "loginBusy"
   })
   readonly property string stateDir: {
     var override = String(Quickshell.env("OMARCHY_ORDERS_DIR") || "").trim().replace(/\/+$/, "")
@@ -112,9 +149,9 @@ BarWidget {
     return count
   }
   readonly property int intervalMin: {
-    var value = Number(root.setting("refreshIntervalMin", 30))
-    if (!isFinite(value) || value < 0) return 30
-    return Math.min(1440, Math.round(value))
+    var value = Number(root.setting("refreshIntervalMin", root.defaultIntervalMin))
+    if (!isFinite(value) || value < 0) return root.defaultIntervalMin
+    return Math.min(root.maxIntervalMin, Math.round(value))
   }
   readonly property string summaryLabel: {
     var active = Commons.I18n.formatNumber(root.activeCount)
@@ -213,42 +250,33 @@ BarWidget {
   function intervalLabel(minutes) {
     var value = Number(minutes) || 0
     if (value <= 0) return strings.t("intervalOff")
-    if (value === 60) return strings.t("intervalHour")
-    if (value > 60) {
-      var hours = Math.round(value / 60 * 10) / 10
+    if (value === root.minutesPerHour) return strings.t("intervalHour")
+    if (value > root.minutesPerHour) {
+      var hours = Math.round(value / root.minutesPerHour * 10) / 10
       return formatText(strings.t("intervalHours", "auto: every %1 h"), [Commons.I18n.formatNumber(hours)])
     }
     return formatText(strings.t("intervalMinutes", "auto: every %1 min"), [Commons.I18n.formatNumber(value)])
   }
 
   function cycleInterval() {
-    var presets = [15, 30, 60, 120, 360, 0]
+    var presets = root.intervalPresets
     var current = root.intervalMin
     var index = presets.indexOf(current)
-    var next = index === -1 ? (current < 60 ? 60 : 0) : presets[(index + 1) % presets.length]
+    var next = index === -1
+      ? (current < root.minutesPerHour ? root.minutesPerHour : 0)
+      : presets[(index + 1) % presets.length]
     if (root.bar && typeof root.bar.run === "function")
       root.bar.run("omarchy bar set " + root.moduleName + " refreshIntervalMin " + next)
   }
 
   function providerErrorLabel(code) {
     var value = String(code || "")
-    switch (value) {
-      case "ozon_antibot": return strings.t("errOzonAntibot")
-      case "ozon_network": return strings.t("errNetwork")
-      case "wildberries_antibot": return strings.t("errWbAntibot")
-      case "wildberries_network": return strings.t("errNetwork")
-      case "avito_antibot": return strings.t("errAvitoAntibot")
-      case "avito_network": return strings.t("errNetwork")
-      case "yandex_antibot": return strings.t("errYandexAntibot")
-      case "yandex_network": return strings.t("errNetwork")
-      case "Chrome not found": return strings.t("errChrome")
-      case "profile_busy": return strings.t("busy")
-      case "login_busy": return strings.t("loginBusy")
-    }
+    var key = root.providerErrorLabels[value]
+    if (key) return strings.t(key)
     if (value.indexOf("cdp_timeout_") === 0) return strings.t("errTimeout")
     if (value.indexOf("chrome_") === 0 || value.indexOf("cdp_") === 0) return strings.t("errChromeStart")
-    if (value.indexOf("http_") !== -1) return formatText(strings.t("errHttp", "site error: %1"), [value.slice(0, 40)])
-    return formatText(strings.t("errGeneric", "error: %1"), [value.slice(0, 60)])
+    if (value.indexOf("http_") !== -1) return formatText(strings.t("errHttp", "site error: %1"), [value.slice(0, root.maxHttpErrorCodeLength)])
+    return formatText(strings.t("errGeneric", "error: %1"), [value.slice(0, root.maxGenericErrorLength)])
   }
 
   function updatedLabel() {
@@ -268,11 +296,16 @@ BarWidget {
 
   function sanitizeUrl(value, market) {
     var url = String(value || "")
-    if (market === "ozon" && url.indexOf("https://www.ozon.ru/") === 0) return url
-    if (market === "wildberries" && url.indexOf("https://www.wildberries.ru/") === 0) return url
-    if (market === "avito" && url.indexOf("https://www.avito.ru/") === 0) return url
-    if (market === "yandex" && url.indexOf("https://market.yandex.ru/") === 0) return url
-    return ""
+    var prefix = root.marketUrlPrefixes[market]
+    return prefix && url.indexOf(prefix) === 0 ? url : ""
+  }
+
+  function isAllowedOrderUrl(value) {
+    var url = String(value || "")
+    for (var i = 0; i < root.orderUrlPrefixes.length; i++) {
+      if (url.indexOf(root.orderUrlPrefixes[i]) === 0) return true
+    }
+    return false
   }
 
   function sanitizeOrders(value) {
@@ -284,14 +317,14 @@ BarWidget {
       if (!item || typeof item !== "object") continue
       if (root.supportedMarkets.indexOf(item.market) === -1) continue
       counts[item.market] = (counts[item.market] || 0) + 1
-      if (counts[item.market] > 100) continue
+      if (counts[item.market] > root.maxOrdersPerMarket) continue
       clean.push({
         market: item.market,
-        id: String(item.id || "").slice(0, 120),
-        title: String(item.title || "").slice(0, 200),
-        status: String(item.status || "").slice(0, 200),
-        detail: String(item.detail || "").slice(0, 200),
-        price: String(item.price || "").slice(0, 40),
+        id: String(item.id || "").slice(0, root.maxOrderIdLength),
+        title: String(item.title || "").slice(0, root.maxOrderTextLength),
+        status: String(item.status || "").slice(0, root.maxOrderTextLength),
+        detail: String(item.detail || "").slice(0, root.maxOrderTextLength),
+        price: String(item.price || "").slice(0, root.maxOrderPriceLength),
         url: root.sanitizeUrl(item.url, item.market),
         ready: item.ready === true
       })
@@ -348,7 +381,7 @@ BarWidget {
   // that timestamp, so they never trigger an early poll.
   function maybePoll() {
     if (root.bar === null || root.intervalMin <= 0 || root.polling || root.loginRunning) return
-    var intervalMs = root.intervalMin * 60 * 1000
+    var intervalMs = root.intervalMin * root.millisecondsPerMinute
     var updated = root.snapshot && root.snapshot.updatedAt ? new Date(root.snapshot.updatedAt).getTime() : NaN
     var elapsed = isFinite(updated) ? Date.now() - updated : Infinity
     if (elapsed < 0) elapsed = 0
@@ -357,11 +390,7 @@ BarWidget {
   }
 
   function openOrder(url) {
-    if (!url) return
-    if (url.indexOf("https://www.ozon.ru/") !== 0
-      && url.indexOf("https://www.wildberries.ru/") !== 0
-      && url.indexOf("https://www.avito.ru/") !== 0
-      && url.indexOf("https://market.yandex.ru/") !== 0) return
+    if (!root.isAllowedOrderUrl(url)) return
     Quickshell.execDetached(["xdg-open", url])
   }
 
@@ -419,7 +448,7 @@ BarWidget {
   }
 
   Timer {
-    interval: 30000
+    interval: root.pollIntervalMs
     running: root.bar !== null && root.intervalMin > 0 && !root.loginRunning && !root.polling
     repeat: true
     triggeredOnStart: false
